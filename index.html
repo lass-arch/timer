@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Tableau de Bord Vacations</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: #111827; /* bg-gray-900 */
+      color: #ffffff;
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+    }
+    @media (min-width: 640px) { .page { padding: 24px; } }
+    @media (min-width: 1024px) { .page { padding: 32px; } }
+
+    /* --- EN-TÊTE & HORLOGE (IDENTIQUE AU MODÈLE FOURNI) --- */
+    .header {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 32px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #374151; /* border-gray-700 */
+    }
+    @media (min-width: 640px) {
+      .header {
+        flex-direction: row;
+        align-items: center;
+      }
+    }
+
+    .brand-zone {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .badge-statut {
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #1f2937;
+      color: #9ca3af;
+      border: 1px solid #374151;
+    }
+
+    .btn-son {
+      display: none; /* Affiché uniquement lorsqu'au moins 1 opérateur est en zone */
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      background: #ea580c;
+      color: #ffffff;
+      animation: pulse-son 1.6s infinite ease-in-out;
+    }
+    .btn-son.visible { display: inline-block; }
+    .btn-son.actif {
+      background: #16a34a;
+      animation: none;
+    }
+
+    .clock-zone {
+      display: flex;
+      align-items: center;
+      gap: 16px; /* space-x-4 */
+      margin-top: 16px;
+    }
+    @media (min-width: 640px) {
+      .clock-zone { margin-top: 0; }
+    }
+
+    .site-name {
+      margin: 0;
+      font-size: 18px;   /* text-lg */
+      line-height: 28px;
+      font-weight: 600;  /* font-semibold */
+      color: #22d3ee;    /* text-cyan-400 */
+    }
+
+    .clock-box {
+      background-color: #1f2937; /* bg-gray-800 */
+      padding: 12px 16px;        /* py-3 px-4 */
+      border-radius: 8px;        /* rounded-lg */
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.25), 0 4px 6px -4px rgba(0, 0, 0, 0.2); /* shadow-lg */
+      width: 208px;              /* w-52 */
+      text-align: center;
+    }
+
+    .clock-time {
+      font-size: 36px;        /* text-4xl */
+      line-height: 40px;
+      font-weight: 400;       /* font-normal */
+      color: #67e8f9;         /* text-cyan-300 */
+      letter-spacing: 0.05em; /* tracking-wider */
+    }
+
+    /* --- EN-TÊTES DE COLONNES TRIABLES (MASQUÉS S'IL N'Y A PERSONNE) --- */
+    .table-headers {
+      display: none;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+      padding: 0 16px 16px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #9ca3af; /* text-gray-400 */
+      user-select: none;
+    }
+    @media (min-width: 1024px) {
+      .table-headers.has-staff { display: grid; }
+    }
+
+    .header-sortable {
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .header-sortable:hover { color: #e5e7eb; }
+    .sort-indicator { display: inline-block; width: 1.2em; text-align: left; color: #22d3ee; }
+
+    .th-nom { grid-column: span 2; }
+    .th-planif { grid-column: span 2; text-align: center; }
+    .th-prog { grid-column: span 5; }
+    .th-restant { grid-column: span 3; text-align: center; }
+
+    /* --- LISTE ET LIGNES OPÉRATEURS --- */
+    .staff-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .staff-card {
+      background: #1f2937; /* bg-gray-800 */
+      border: 2px solid transparent;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.25);
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+      align-items: center;
+      transition: background-color 0.3s, border-color 0.3s;
+    }
+
+    .staff-card.card-depassement {
+      background: rgba(76, 29, 149, 0.5); /* bg-violet-900/50 */
+      border-color: #5b21b6;              /* border-violet-800 */
+    }
+
+    /* Placement Mobile (< 1024px) */
+    .col-nom    { grid-column: span 12; order: 1; font-weight: 600; font-size: 16px; color: #f3f4f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .col-planif { grid-column: span 6;  order: 2; text-align: center; font-size: 18px; font-weight: 600; color: #f3f4f6; }
+    .col-timer  { grid-column: span 6;  order: 3; text-align: center; }
+    .col-prog   { grid-column: span 12; order: 4; }
+
+    /* Placement Desktop (>= 1024px) */
+    @media (min-width: 1024px) {
+      .col-nom    { grid-column: span 2; order: 1; }
+      .col-planif { grid-column: span 2; order: 2; }
+      .col-prog   { grid-column: span 5; order: 3; }
+      .col-timer  { grid-column: span 3; order: 4; }
+    }
+
+    /* --- BARRE DE PROGRESSION --- */
+    .progress-bar-container {
+      position: relative;
+      height: 32px; /* h-8 */
+      width: 100%;
+      background: #374151; /* bg-gray-700 */
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      border-radius: 9999px;
+      transition: width 0.5s linear, background-color 0.3s;
+    }
+
+    .progress-bar-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 500;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    /* Couleurs des 5 seuils */
+    .bar-vert   { background-color: #22c55e; } /* >= 30 min */
+    .bar-jaune  { background-color: #eab308; } /* < 30 min  */
+    .bar-orange { background-color: #f97316; } /* < 20 min  */
+    .bar-rouge  { background-color: #dc2626; } /* < 5 min   */
+    .bar-violet { background-color: #6d28d9; } /* <= 0s     */
+
+    .txt-gris   { color: #e5e7eb; }
+    .txt-jaune  { color: #facc15; }
+    .txt-orange { color: #fb923c; }
+    .txt-rouge  { color: #f87171; }
+    .txt-violet { color: #a78bfa; }
+
+    /* --- COMPTE À REBOURS --- */
+    .timer-digits {
+      font-weight: 300;
+      font-size: 36px;
+      line-height: 1.05;
+      letter-spacing: -0.025em;
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+    }
+    @media (min-width: 1024px) {
+      .timer-digits { font-size: 48px; }
+    }
+    .timer-digits.depassement-label {
+      font-size: 28px;
+      font-weight: 600;
+    }
+    @media (min-width: 1024px) {
+      .timer-digits.depassement-label { font-size: 34px; }
+    }
+
+    .timer-sub {
+      font-size: 22px;
+      font-weight: 400;
+      margin-left: 3px;
+      opacity: 0.85;
+    }
+
+    .countdown-labels {
+      font-size: 12px;
+      color: #9ca3af;
+      margin-top: 4px;
+    }
+
+    .btn-mute {
+      display: none;
+      margin: 8px auto 0 auto;
+      padding: 5px 12px;
+      border-radius: 6px;
+      border: 1px solid #7c3aed;
+      background: #111827;
+      color: #f3f4f6;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .staff-card.card-depassement .btn-mute { display: inline-block; }
+    .btn-mute.acquitte {
+      background: rgba(17, 24, 39, 0.45);
+      border-color: transparent;
+      color: #c4b5fd;
+      cursor: default;
+    }
+
+    /* --- ANIMATIONS --- */
+    @keyframes pulse-urgent {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.75);
+      }
+      70% {
+        transform: scale(1.02);
+        box-shadow: 0 0 0 10px rgba(220, 38, 38, 0);
+      }
+    }
+    .animate-pulse-urgent {
+      animation: pulse-urgent 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulse-son {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.65); }
+      60% { box-shadow: 0 0 0 8px rgba(234, 88, 12, 0); }
+    }
+
+    /* --- ÉCRAN D'ONGLET DÉSACTIVÉ --- */
+    .inactif {
+      display: none;
+      min-height: 80vh;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .inactif-box {
+      background: #1f2937;
+      border: 2px solid #374151;
+      border-radius: 12px;
+      padding: 28px;
+      max-width: 430px;
+    }
+    .inactif-box h3 { margin: 0 0 10px 0; font-size: 20px; color: #f9fafb; }
+    .inactif-box p { margin: 0; font-size: 14px; line-height: 1.5; color: #9ca3af; }
+  </style>
+</head>
+<body>
+  <div id="appContenu" class="page">
+    <header class="header">
+      <div class="brand-zone">
+        <h1 id="orgTitle" class="brand-title">TABLEAU DE BORD</h1>
+        <button id="btnSon" class="btn-son" type="button">🔇 Toucher pour activer le son</button>
+        <span id="statut" class="badge-statut" style="display:none;"></span>
+      </div>
+
+      <div class="clock-zone">
+        <p id="siteTitle" class="site-name"></p>
+        <div class="clock-box">
+          <span id="currentTime" class="clock-time tabular">00:00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div id="tableHeaders" class="table-headers">
+        <div data-sort-key="name" class="header-sortable th-nom">NOM DU PERSONNEL<span class="sort-indicator"></span></div>
+        <div data-sort-key="endTime" class="header-sortable th-planif">PLANIFICATION<span class="sort-indicator"></span></div>
+        <div data-sort-key="progress" class="header-sortable th-prog">PROGRESSION<span class="sort-indicator"></span></div>
+        <div data-sort-key="remaining" class="header-sortable th-restant">TEMPS RESTANT<span class="sort-indicator"></span></div>
+      </div>
+
+      <div id="staff-list" class="staff-list"></div>
+    </main>
+  </div>
+
+  <div id="ecranInactif" class="inactif">
+    <div class="inactif-box">
+      <h3>⏸️ Onglet remplacé et désactivé</h3>
+      <p>Une mise à jour plus récente est ouverte dans un autre onglet. Les compteurs, les données en mémoire et l'alarme sonore de cette page ont été coupés automatiquement. Vous pouvez fermer cet onglet.</p>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // --- 0. HORLOGE INDÉPENDANTE (ACTIVE MÊME À VIDE OU HORS LIGNE) ---
+    const currentTimeEl = document.getElementById('currentTime');
+    function majHorloge() {
+      const now = new Date();
+      currentTimeEl.textContent =
+        String(now.getHours()).padStart(2, '0') + ':' +
+        String(now.getMinutes()).padStart(2, '0') + ':' +
+        String(now.getSeconds()).padStart(2, '0');
+    }
+    majHorloge();
+    let clockIntervalId = setInterval(majHorloge, 500);
+
+    const DELAI_PURGE_MS = 2 * 60 * 60 * 1000; // Purge locale 2h après fin estimée
+    const MAX_PAYLOAD_LEN = 8192;
+    const MAX_CARTES = 50;
+    const MAX_NOM_LEN = 60;
+
+    const INSTANCE_ID = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : (Date.now() + '_' + Math.random().toString(36).slice(2));
+
+    let sortConfig = { key: 'remaining', direction: 'asc' };
+
+    // --- 1. ACCÈS STOCKAGE PROTÉGÉ ---
+    function lireStockage(cle) {
+      try { return localStorage.getItem(cle); } catch (e) { return null; }
+    }
+    function ecrireStockage(cle, val) {
+      try { localStorage.setItem(cle, val); return true; } catch (e) { return false; }
+    }
+    function supprimerStockage(cle) {
+      try { localStorage.removeItem(cle); } catch (e) {}
+    }
+
+    // --- 2. LECTURE LOCALE #org, #site, #d ET NETTOYAGE IMMÉDIAT DE L'URL ---
+    let paramInitial = null;
+    try {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      if (hashParams.has('org')) {
+        const orgClean = (hashParams.get('org') || '').trim().slice(0, 40);
+        if (orgClean) ecrireStockage('vacations_org', orgClean);
+      }
+      if (hashParams.has('site')) {
+        const siteClean = (hashParams.get('site') || '').trim().slice(0, 50);
+        if (siteClean) ecrireStockage('vacations_site', siteClean);
+      }
+      if (hashParams.has('d')) {
+        paramInitial = (hashParams.get('d') || '').slice(0, MAX_PAYLOAD_LEN);
+      }
+    } catch (e) {
+    } finally {
+      try {
+        if (window.location.hash || window.location.search) {
+          history.replaceState(null, '', window.location.pathname);
+        }
+      } catch (e) {}
+    }
+
+    if (paramInitial !== null) {
+      ecrireStockage('vacations_data', paramInitial);
+    }
+
+    const orgSauvegarde = lireStockage('vacations_org');
+    if (orgSauvegarde) {
+      document.getElementById('orgTitle').textContent = orgSauvegarde;
+      document.title = 'Tableau de Bord ' + orgSauvegarde;
+    }
+    const siteSauvegarde = lireStockage('vacations_site');
+    if (siteSauvegarde) {
+      document.getElementById('siteTitle').textContent = siteSauvegarde;
+    }
+
+    // --- 3. SERVICE WORKER HORS LIGNE ---
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker) {
+        navigator.serviceWorker.register('./sw.js').then(() => {
+          const elStatut = document.getElementById('statut');
+          if (elStatut) {
+            elStatut.textContent = 'Hors-ligne ✓';
+            elStatut.style.display = 'inline-block';
+          }
+        }).catch(() => {});
+      }
+    } catch (e) {}
+
+    // --- 4. VERROUILLAGE D'ONGLET UNIQUE & PURGE MÉMOIRE ---
+    let ongletDesactive = false;
+    let intervalId = null;
+    let audioCtx = null;
+    let wakeLockRef = null;
+    let sonActif = false;
+    let dernierBipAlarme = 0;
+    let items = [];
+    let canal = null;
+
+    const staffListContainer = document.getElementById('staff-list');
+    const tableHeadersEl = document.getElementById('tableHeaders');
+    const btnSonEl = document.getElementById('btnSon');
+
+    function majVisibiliteModeVeille() {
+      if (items.length > 0) {
+        tableHeadersEl.classList.add('has-staff');
+        btnSonEl.classList.add('visible');
+      } else {
+        tableHeadersEl.classList.remove('has-staff');
+        btnSonEl.classList.remove('visible');
+      }
+    }
+
+    function desactiverOnglet() {
+      if (ongletDesactive) return;
+      ongletDesactive = true;
+
+      if (intervalId) { clearInterval(intervalId); intervalId = null; }
+      if (clockIntervalId) { clearInterval(clockIntervalId); clockIntervalId = null; }
+
+      sonActif = false;
+      document.removeEventListener('pointerdown', activerSon);
+
+      if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+      if (wakeLockRef) { try { wakeLockRef.release(); } catch (e) {} wakeLockRef = null; }
+      if (canal) { try { canal.close(); } catch (e) {} canal = null; }
+
+      items = [];
+      staffListContainer.replaceChildren();
+
+      document.title = '⏸️ Onglet inactif';
+      document.getElementById('appContenu').style.display = 'none';
+      document.getElementById('ecranInactif').style.display = 'flex';
+
+      try { window.close(); } catch (e) {}
+    }
+
+    ecrireStockage('vacations_active_tab', INSTANCE_ID);
+
+    try {
+      if ('BroadcastChannel' in window) {
+        canal = new BroadcastChannel('vacations_canal');
+        canal.postMessage({ type: 'NOUVEL_ONGLET', id: INSTANCE_ID });
+        canal.onmessage = (e) => {
+          if (e.data && e.data.id && e.data.id !== INSTANCE_ID) {
+            desactiverOnglet();
+          }
+        };
+      }
+    } catch (e) {
+      canal = null;
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'vacations_active_tab' && e.newValue && e.newValue !== INSTANCE_ID) {
+        desactiverOnglet();
+      }
+    });
+
+    // --- 5. AUDIO LOCAL (WEB AUDIO API) & ANTI-VEILLE ---
+    async function maintenirEcranAllume() {
+      if (ongletDesactive) return;
+      try {
+        if ('wakeLock' in navigator && !wakeLockRef) {
+          wakeLockRef = await navigator.wakeLock.request('screen');
+          wakeLockRef.addEventListener('release', () => { wakeLockRef = null; });
+        }
+      } catch (e) {}
+    }
+
+    function bip(freq, duree, delai, type = 'sine', volume = 0.25) {
+      if (ongletDesactive || !audioCtx || !sonActif) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t0 = audioCtx.currentTime + delai;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(volume, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duree);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duree);
+    }
+
+    function jouerPreAlerte() {
+      if (ongletDesactive) return;
+      bip(660, 0.18, 0, 'triangle', 0.3);
+      bip(660, 0.18, 0.25, 'triangle', 0.3);
+      bip(880, 0.25, 0.50, 'triangle', 0.35);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+
+    function jouerAlarmeFin() {
+      if (ongletDesactive) return;
+      bip(960, 0.22, 0, 'square', 0.25);
+      bip(720, 0.22, 0.25, 'square', 0.25);
+      bip(960, 0.22, 0.50, 'square', 0.25);
+      bip(720, 0.28, 0.75, 'square', 0.25);
+      if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+    }
+
+    function activerSon() {
+      if (ongletDesactive) return;
+      maintenirEcranAllume();
+      if (items.length === 0) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (!sonActif) {
+          sonActif = true;
+          btnSonEl.textContent = '🔊 Alarme active';
+          btnSonEl.classList.add('actif');
+          bip(880, 0.08, 0);
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener('pointerdown', activerSon, { passive: true });
+
+    // --- 6. FONCTIONS MÉTIER & SEUILS VISUELS ---
+    function parseHorodatage(str) {
+      if (typeof str !== 'string') return { ts: NaN, timeOnly: false };
+      const s = str.trim();
+      const mIso = /^(\d{4})-(\d{2})-(\d{2})T(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+      if (mIso) {
+        const annee = Number(mIso[1]);
+        const h = Number(mIso[4]), min = Number(mIso[5]), sec = Number(mIso[6] || 0);
+        if (h > 23 || min > 59 || sec > 59) return { ts: NaN, timeOnly: false };
+        if (annee <= 1900) {
+          const j = new Date();
+          return { ts: new Date(j.getFullYear(), j.getMonth(), j.getDate(), h, min, sec).getTime(), timeOnly: true };
+        }
+        return { ts: new Date(annee, Number(mIso[2]) - 1, Number(mIso[3]), h, min, sec).getTime(), timeOnly: false };
+      }
+      const mHeure = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+      if (mHeure) {
+        const h = Number(mHeure[1]), min = Number(mHeure[2]), sec = Number(mHeure[3] || 0);
+        if (h > 23 || min > 59 || sec > 59) return { ts: NaN, timeOnly: false };
+        const j = new Date();
+        return { ts: new Date(j.getFullYear(), j.getMonth(), j.getDate(), h, min, sec).getTime(), timeOnly: true };
+      }
+      return { ts: NaN, timeOnly: false };
+    }
+
+    function formatHHMM(ts) {
+      if (isNaN(ts)) return '--:--';
+      const d = new Date(ts);
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function formatSmartDuration(totalMinutes) {
+      if (isNaN(totalMinutes) || totalMinutes <= 0) return '0m';
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      if (hours > 0) return hours + 'h ' + String(minutes).padStart(2, '0') + 'm';
+      return minutes + 'm';
+    }
+
+    function getStatusInfo(remainingSeconds) {
+      if (remainingSeconds < 1) {
+        return { barClass: 'bar-violet', cardExtra: 'card-depassement', pulse: false, textColor: 'txt-violet' };
+      }
+      if (remainingSeconds < 5 * 60) {
+        return { barClass: 'bar-rouge', cardExtra: '', pulse: true, textColor: 'txt-rouge' };
+      }
+      if (remainingSeconds < 20 * 60) {
+        return { barClass: 'bar-orange', cardExtra: '', pulse: false, textColor: 'txt-orange' };
+      }
+      if (remainingSeconds < 30 * 60) {
+        return { barClass: 'bar-jaune', cardExtra: '', pulse: false, textColor: 'txt-jaune' };
+      }
+      return { barClass: 'bar-vert', cardExtra: '', pulse: false, textColor: 'txt-gris' };
+    }
+
+    function creerEl(tag, classe, texte) {
+      const el = document.createElement(tag);
+      if (classe) el.className = classe;
+      if (texte !== undefined) el.textContent = texte;
+      return el;
+    }
+
+    // --- 7. INITIALISATION DES DONNÉES & CONSTRUCTION DOM SANS INNERHTML ---
+    const raw = (paramInitial !== null ? paramInitial : (lireStockage('vacations_data') || '')).slice(0, MAX_PAYLOAD_LEN);
+
+    let acquittes = [];
+    try {
+      const parsed = JSON.parse(lireStockage('vacations_acquittees') || '[]');
+      if (Array.isArray(parsed)) {
+        acquittes = parsed.filter(x => typeof x === 'string').slice(-MAX_CARTES);
+      }
+    } catch (e) {
+      acquittes = [];
+    }
+
+    const maintenantInit = Date.now();
+    items = raw.split(';').filter(Boolean).slice(0, MAX_CARTES).map((ligne, idx) => {
+      const [nomBrut, entree, sortie] = ligne.split('|');
+      const nomPropre = (nomBrut || 'Opérateur').trim().slice(0, MAX_NOM_LEN) || 'Opérateur';
+      const pDebut = parseHorodatage(entree);
+      const pFin = parseHorodatage(sortie);
+      let tsDebut = pDebut.ts;
+      let tsFin = pFin.ts;
+
+      if (!isNaN(tsDebut) && !isNaN(tsFin) && pFin.timeOnly && tsFin < tsDebut) {
+        tsFin += 24 * 3600 * 1000;
+      }
+
+      const cle = nomPropre + '_' + (sortie || idx);
+      return {
+        raw: nomPropre + '|' + (entree || '') + '|' + (sortie || ''),
+        cle: cle,
+        nom: nomPropre,
+        debut: tsDebut,
+        fin: tsFin,
+        preAlerteSonnee: false,
+        sonAcquitte: acquittes.includes(cle),
+        elCard: null,
+        elBarContainer: null,
+        elBar: null,
+        elBarText: null,
+        elTimerCol: null,
+        elTimerDigits: null,
+        elTimerMain: null,
+        elTimerSub: null,
+        elSubLabel: null,
+        elMute: null
+      };
+    }).filter(it => !isNaN(it.fin) && (maintenantInit - it.fin <= DELAI_PURGE_MS));
+
+    function synchroniserStockageLocal() {
+      if (items.length === 0) {
+        supprimerStockage('vacations_data');
+        supprimerStockage('vacations_acquittees');
+        acquittes = [];
+      } else {
+        ecrireStockage('vacations_data', items.map(it => it.raw).join(';'));
+        const clesActives = new Set(items.map(it => it.cle));
+        acquittes = acquittes.filter(c => clesActives.has(c));
+        if (acquittes.length > 0) {
+          ecrireStockage('vacations_acquittees', JSON.stringify(acquittes));
+        } else {
+          supprimerStockage('vacations_acquittees');
+        }
+      }
+    }
+
+    synchroniserStockageLocal();
+    majVisibiliteModeVeille();
+
+    items.forEach(it => {
+      const card = creerEl('div', 'staff-card');
+
+      const colNom = creerEl('div', 'col-nom', it.nom);
+      colNom.title = it.nom;
+
+      const textePlanif = (isNaN(it.debut) ? '--:--' : formatHHMM(it.debut)) + ' → ' + formatHHMM(it.fin);
+      const colPlanif = creerEl('div', 'col-planif tabular', textePlanif);
+
+      const colProg = creerEl('div', 'col-prog');
+      const barContainer = creerEl('div', 'progress-bar-container');
+      const bar = creerEl('div', 'progress-bar bar-vert');
+      const barText = creerEl('div', 'progress-bar-text tabular');
+      barContainer.append(bar, barText);
+      colProg.appendChild(barContainer);
+
+      const colTimer = creerEl('div', 'col-timer txt-gris');
+      const timerDigits = creerEl('div', 'timer-digits tabular');
+      const timerMain = creerEl('span', '', '--:--');
+      const timerSub = creerEl('span', 'timer-sub', '');
+      timerDigits.append(timerMain, timerSub);
+
+      const subLabel = creerEl('div', 'countdown-labels tabular');
+      const btnMute = creerEl('button', 'btn-mute');
+      btnMute.type = 'button';
+      btnMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        it.sonAcquitte = true;
+        if (!acquittes.includes(it.cle)) {
+          acquittes.push(it.cle);
+          synchroniserStockageLocal();
+        }
+        updateTimers();
+      });
+
+      colTimer.append(timerDigits, subLabel, btnMute);
+      card.append(colNom, colPlanif, colProg, colTimer);
+      staffListContainer.appendChild(card);
+
+      it.elCard = card;
+      it.elBarContainer = barContainer;
+      it.elBar = bar;
+      it.elBarText = barText;
+      it.elTimerCol = colTimer;
+      it.elTimerDigits = timerDigits;
+      it.elTimerMain = timerMain;
+      it.elTimerSub = timerSub;
+      it.elSubLabel = subLabel;
+      it.elMute = btnMute;
+    });
+
+    // --- 8. TRI DYNAMIQUE DES COLONNES ---
+    function updateSortIndicators() {
+      document.querySelectorAll('.header-sortable').forEach(header => {
+        const indicator = header.querySelector('.sort-indicator');
+        if (indicator) {
+          indicator.textContent = header.dataset.sortKey === sortConfig.key
+            ? (sortConfig.direction === 'asc' ? ' ▲' : ' ▼')
+            : '';
+        }
+      });
+    }
+
+    document.querySelectorAll('.header-sortable').forEach(header => {
+      header.addEventListener('click', () => {
+        const newKey = header.dataset.sortKey;
+        if (sortConfig.key === newKey) {
+          sortConfig.direction = sortConfig.direction === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortConfig.key = newKey;
+          sortConfig.direction = 'asc';
+        }
+        updateSortIndicators();
+        updateTimers();
+      });
+    });
+
+    updateSortIndicators();
+
+    // --- 9. BOUCLE TEMPS RÉEL SUR HORLOGE MATÉRIELLE & PURGE 2H ---
+    function updateTimers() {
+      if (ongletDesactive) return;
+
+      const ongletActif = lireStockage('vacations_active_tab');
+      if (ongletActif && ongletActif !== INSTANCE_ID) {
+        desactiverOnglet();
+        return;
+      }
+
+      majHorloge();
+      const maintenant = Date.now();
+
+      const nbAvant = items.length;
+      items = items.filter(it => {
+        if (maintenant - it.fin > DELAI_PURGE_MS) {
+          if (it.elCard) {
+            it.elCard.remove();
+            it.elCard = null;
+          }
+          return false;
+        }
+        return true;
+      });
+
+      if (items.length !== nbAvant) {
+        synchroniserStockageLocal();
+        majVisibiliteModeVeille();
+      }
+
+      if (items.length === 0) return;
+
+      let alarmeFinRequise = false;
+
+      const calcules = items.map(it => {
+        const remainingSeconds = Math.round((it.fin - maintenant) / 1000);
+        const totalSeconds = isNaN(it.debut) ? 3600 : Math.max(1, Math.round((it.fin - it.debut) / 1000));
+        const elapsedSeconds = Math.max(0, totalSeconds - Math.max(0, remainingSeconds));
+        const pct = Math.min(100, Math.max(0, (elapsedSeconds / totalSeconds) * 100));
+        return { it, remainingSeconds, totalSeconds, elapsedSeconds, pct };
+      });
+
+      const dir = sortConfig.direction === 'asc' ? 1 : -1;
+      calcules.sort((a, b) => {
+        let cmp = 0;
+        if (sortConfig.key === 'name') {
+          cmp = a.it.nom.localeCompare(b.it.nom, 'fr');
+        } else if (sortConfig.key === 'endTime') {
+          cmp = a.it.fin - b.it.fin;
+        } else if (sortConfig.key === 'progress') {
+          cmp = b.pct - a.pct;
+        } else {
+          cmp = a.remainingSeconds - b.remainingSeconds;
+        }
+        return cmp * dir;
+      });
+
+      calcules.forEach(({ it, remainingSeconds, totalSeconds, pct }, index) => {
+        if (!it.elCard) return;
+
+        if (staffListContainer.children[index] !== it.elCard) {
+          staffListContainer.insertBefore(it.elCard, staffListContainer.children[index] || null);
+        }
+
+        const status = getStatusInfo(remainingSeconds);
+        it.elCard.className = 'staff-card' + (status.cardExtra ? ' ' + status.cardExtra : '');
+
+        it.elBar.style.width = (remainingSeconds < 1 ? 100 : pct) + '%';
+        it.elBar.className = 'progress-bar ' + status.barClass;
+
+        if (status.pulse) {
+          it.elBarContainer.classList.add('animate-pulse-urgent');
+        } else {
+          it.elBarContainer.classList.remove('animate-pulse-urgent');
+        }
+
+        const minutesEnZone = Math.max(0, Math.floor((maintenant - (isNaN(it.debut) ? (it.fin - totalSeconds * 1000) : it.debut)) / 60000));
+        it.elBarText.textContent = 'En zone depuis ' + formatSmartDuration(minutesEnZone);
+
+        it.elTimerCol.className = 'col-timer ' + status.textColor;
+        const dureeMaxMin = Math.round(totalSeconds / 60);
+
+        if (remainingSeconds > 0) {
+          it.elTimerDigits.classList.remove('depassement-label');
+          if (remainingSeconds < 60) {
+            it.elTimerMain.textContent = String(remainingSeconds);
+            it.elTimerSub.textContent = 's';
+          } else {
+            const h = Math.floor(remainingSeconds / 3600);
+            const m = String(Math.floor((remainingSeconds % 3600) / 60)).padStart(2, '0');
+            const s = String(remainingSeconds % 60).padStart(2, '0');
+            it.elTimerMain.textContent = h + ':' + m;
+            it.elTimerSub.textContent = ':' + s;
+          }
+          it.elSubLabel.textContent = 'Durée MAX : ' + formatSmartDuration(dureeMaxMin);
+
+          if (remainingSeconds < 300 && !it.preAlerteSonnee && sonActif) {
+            it.preAlerteSonnee = true;
+            jouerPreAlerte();
+          }
+        } else {
+          it.elTimerDigits.classList.add('depassement-label');
+          it.elTimerMain.textContent = 'Dépassement';
+          it.elTimerSub.textContent = '';
+
+          const depSec = Math.abs(remainingSeconds);
+          const depMin = Math.floor(depSec / 60);
+          const depResteSec = String(depSec % 60).padStart(2, '0');
+          it.elSubLabel.textContent = '+ ' + depMin + 'm ' + depResteSec + 's (MAX : ' + formatSmartDuration(dureeMaxMin) + ')';
+
+          if (it.sonAcquitte) {
+            it.elMute.textContent = '🔇 Sonnerie coupée';
+            it.elMute.classList.add('acquitte');
+          } else {
+            it.elMute.textContent = '🔕 Couper la sonnerie';
+            it.elMute.classList.remove('acquitte');
+            alarmeFinRequise = true;
+          }
+        }
+      });
+
+      if (alarmeFinRequise && sonActif && (maintenant - dernierBipAlarme >= 3500)) {
+        dernierBipAlarme = maintenant;
+        jouerAlarmeFin();
+      }
+    }
+
+    updateTimers();
+    intervalId = setInterval(updateTimers, 500);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        majHorloge();
+        updateTimers();
+        if (sonActif && !ongletDesactive) maintenirEcranAllume();
+      }
+    });
+    window.addEventListener('focus', () => {
+      majHorloge();
+      updateTimers();
+    });
+  </script>
+</body>
+</html>
