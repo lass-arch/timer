@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'vacations-offline-v13';
+const CACHE = 'vacations-offline-v14';
 
 self.addEventListener('install', e => {
   e.waitUntil(
